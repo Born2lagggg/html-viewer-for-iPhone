@@ -1,0 +1,940 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="format-detection" content="telephone=no">
+<meta name="theme-color" content="#F2F2F7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="HTML 查看器">
+<meta name="mobile-web-app-capable" content="yes">
+<title>HTML 查看器</title>
+<!--
+  HTML 查看器 · 单文件版
+  ─────────────────────────────────────────────────────────────
+  所有样式、图标、脚本全部内联，本文件自身不发起任何外部网络请求。
+  文件读取只发生在浏览器本地（File API），不上传。
+  部署到 HTTPS 后会自动启用：Service Worker 离线缓存、主屏幕图标。
+  直接用 Safari / 文件 App 打开本文件同样可用（此时不注册 PWA 能力）。
+-->
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 76 76'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%232E9BFF'/%3E%3Cstop offset='1' stop-color='%230066E8'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='76' height='76' rx='17' fill='url(%23g)'/%3E%3Cg fill='none' stroke='white' stroke-width='5.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M30 26 17.5 38 30 50'/%3E%3Cpath d='M46 26 58.5 38 46 50'/%3E%3Cpath d='M43 24 33 52'/%3E%3C/g%3E%3C/svg%3E">
+<style>
+  /* ──────────────────────────  Design tokens  ──────────────────────────
+     严格使用 iOS 系统色（Light / Dark 自适应）与系统字体。           */
+  :root {
+    color-scheme: light dark;
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display",
+            "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif;
+    --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, "Cascadia Code", Consolas, monospace;
+
+    --bg: #F2F2F7;                    /* systemGroupedBackground */
+    --card: #FFFFFF;                  /* secondarySystemGroupedBackground */
+    --label: #000000;                 /* label */
+    --label-secondary: rgba(60, 60, 67, 0.6);   /* secondaryLabel */
+    --label-tertiary: rgba(60, 60, 67, 0.3);    /* tertiaryLabel */
+    --label-quaternary: rgba(60, 60, 67, 0.16); /* quaternaryLabel */
+    --separator: rgba(60, 60, 67, 0.29);        /* separator */
+    --fill: rgba(120, 120, 128, 0.12);          /* systemFill */
+    --fill-strong: rgba(120, 120, 128, 0.2);
+    --blue: #007AFF;                  /* systemBlue */
+    --blue-pressed: #0062CC;
+    --card-border: rgba(60, 60, 67, 0.12);
+    --glass-bg: rgba(18, 18, 20, 0.62);
+    --glass-border: rgba(255, 255, 255, 0.16);
+    --toast-bg: rgba(28, 28, 30, 0.94);
+
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-right: env(safe-area-inset-right, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+    --safe-left: env(safe-area-inset-left, 0px);
+
+    /* Apple 近似缓动：进场 ease-out quint，退场 ease-in-out */
+    --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+    --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000;
+      --card: #1C1C1E;
+      --label: #FFFFFF;
+      --label-secondary: rgba(235, 235, 245, 0.6);
+      --label-tertiary: rgba(235, 235, 245, 0.3);
+      --label-quaternary: rgba(235, 235, 245, 0.16);
+      --separator: rgba(84, 84, 88, 0.65);
+      --fill: rgba(120, 120, 128, 0.24);
+      --fill-strong: rgba(120, 120, 128, 0.32);
+      --blue: #0A84FF;
+      --blue-pressed: #409CFF;
+      --card-border: rgba(235, 235, 245, 0.12);
+      --glass-bg: rgba(28, 28, 30, 0.62);
+      --glass-border: rgba(255, 255, 255, 0.14);
+      --toast-bg: rgba(58, 58, 60, 0.96);
+    }
+  }
+
+  /* ──────────────────────────  Base  ────────────────────────── */
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body {
+    height: 100%;
+    margin: 0;
+    background: var(--bg);
+    color: var(--label);
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+  body {
+    font-family: var(--font);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  button {
+    font: inherit;
+    color: inherit;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  button:focus-visible, textarea:focus-visible {
+    outline: 2px solid var(--blue);
+    outline-offset: 3px;
+  }
+  [hidden] { display: none !important; }
+
+  /* ──────────────────────────  Home  ────────────────────────── */
+  .home {
+    position: fixed;
+    inset: 0;
+    background: var(--bg);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: calc(var(--safe-top) + 16px) calc(var(--safe-right) + 20px)
+             calc(var(--safe-bottom) + 24px) calc(var(--safe-left) + 20px);
+    transition: transform 0.55s var(--ease-out);
+  }
+  .home-inner {
+    width: 100%;
+    max-width: 420px;
+    margin: 0 auto;
+  }
+  .home-title {
+    margin: 0;
+    font-size: 34px;
+    line-height: 1.2;
+    font-weight: 700;
+    letter-spacing: normal;
+    color: var(--label);
+  }
+  .home-card {
+    margin-top: 30px;
+    background: var(--card);
+    border: 0.5px solid var(--card-border);
+    border-radius: 18px;
+    overflow: hidden;
+  }
+  .card-body { padding: 16px; }
+  .open-wrap {
+    position: relative;
+    width: 100%;
+    border-radius: 25px;
+  }
+  .primary-button {
+    width: 100%;
+    height: 50px;
+    border-radius: 25px;
+    background: var(--blue);
+    color: #FFFFFF;
+    font-size: 17px;
+    font-weight: 600;
+    letter-spacing: normal;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform 0.18s var(--ease-out), background-color 0.18s ease;
+    pointer-events: none;
+  }
+  /* 真实文件输入铺满按钮：iOS 上直接点原生控件，最可靠 */
+  .file-input {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    opacity: 0;
+    cursor: pointer;
+    font-size: 16px;
+    -webkit-appearance: none;
+    appearance: none;
+  }
+  .open-wrap.pressed .primary-button {
+    transform: scale(0.972);
+    background: var(--blue-pressed);
+  }
+  .open-wrap:has(.file-input:focus-visible) .primary-button {
+    outline: 2px solid var(--blue);
+    outline-offset: 3px;
+  }
+  @media (hover: hover) {
+    .open-wrap:hover .primary-button { background: #0A7AFF; }
+    @media (prefers-color-scheme: dark) { .open-wrap:hover .primary-button { background: #1F90FF; } }
+  }
+  .card-divider {
+    height: 0.5px;
+    margin-left: 50px;
+    background: var(--separator);
+  }
+  .paste-row {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    min-height: 52px;
+    padding: 0 16px;
+    font-size: 17px;
+    font-weight: 400;
+    color: var(--blue);
+    text-align: left;
+    transition: background-color 0.12s ease;
+  }
+  .paste-row:active { background: var(--fill); }
+  .privacy {
+    margin: 14px 2px 0;
+    font-size: 13px;
+    line-height: 1.4;
+    color: var(--label-secondary);
+  }
+  .viewer-open .home {
+    transform: scale(0.965);
+    pointer-events: none;
+  }
+  @media (max-height: 560px) {
+    .home { padding-top: calc(var(--safe-top) + 12px); }
+    .home-card { margin-top: 18px; }
+  }
+
+  /* ──────────────────────────  Fullscreen viewer  ────────────────────────── */
+  .viewer {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    background: #000;
+    overflow: hidden;
+    opacity: 0;
+    visibility: hidden;
+    transform: scale(0.94) translateY(10px);
+    border-radius: 28px;
+    transition:
+      opacity 0.12s var(--ease-in-out),
+      transform 0.46s var(--ease-out),
+      border-radius 0.46s var(--ease-out),
+      visibility 0s linear 0.46s;
+  }
+  .viewer.open {
+    opacity: 1;
+    visibility: visible;
+    transform: none;
+    border-radius: 0;
+    transition:
+      opacity 0.1s var(--ease-out),
+      transform 0.5s var(--ease-out),
+      border-radius 0.5s var(--ease-out),
+      visibility 0s;
+  }
+  .stage { position: absolute; inset: 0; background: #000; }
+  .frame {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    background: #000;
+    opacity: 0;
+    transition: opacity 0.3s ease;
+  }
+  .frame.ready { opacity: 1; }
+  .loading {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    background: #000;
+    opacity: 1;
+    pointer-events: none;
+    transition: opacity 0.3s ease;
+  }
+  .stage.ready .loading { opacity: 0; }
+  .spinner {
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    border: 2.5px solid rgba(255, 255, 255, 0.14);
+    border-top-color: rgba(255, 255, 255, 0.92);
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .chrome {
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    pointer-events: none;
+    opacity: 0;
+    transform: translateY(-7px);
+    transition: opacity 0.36s ease 0.08s, transform 0.55s var(--ease-out) 0.08s;
+  }
+  .viewer.open .chrome { opacity: 1; transform: none; }
+  .glass {
+    pointer-events: auto;
+    position: absolute;
+    top: calc(var(--safe-top) + 12px);
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #FFFFFF;
+    background: var(--glass-bg);
+    border: 0.5px solid var(--glass-border);
+    -webkit-backdrop-filter: blur(24px) saturate(180%);
+    backdrop-filter: blur(24px) saturate(180%);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
+    transition: transform 0.16s var(--ease-out), background-color 0.2s ease;
+  }
+  .glass:active { transform: scale(0.9); background: rgba(58, 58, 60, 0.62); }
+  #backButton { left: calc(var(--safe-left) + 16px); }
+  #reloadButton { right: calc(var(--safe-right) + 16px); }
+  .glass svg { width: 21px; height: 21px; display: block; }
+  #reloadButton.spinning svg { animation: spin 0.55s var(--ease-in-out); }
+
+  /* ──────────────────────────  Paste sheet  ────────────────────────── */
+  .sheet-layer {
+    position: fixed;
+    inset: 0;
+    z-index: 120;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+  }
+  .sheet-scrim {
+    position: absolute;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.35);
+    opacity: 0;
+    transition: opacity 0.3s ease;
+  }
+  .sheet {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    max-width: 620px;
+    max-height: calc(100% - 40px);
+    padding-bottom: var(--safe-bottom);
+    background: var(--card);
+    border-radius: 22px 22px 0 0;
+    box-shadow: 0 -10px 50px rgba(0, 0, 0, 0.22);
+    transform: translateY(103%);
+    transition: transform 0.5s var(--ease-out);
+    will-change: transform;
+  }
+  .sheet-layer.open .sheet { transform: translateY(0); }
+  .sheet-layer.open .sheet-scrim { opacity: 1; }
+  .sheet-grabber {
+    flex: none;
+    width: 36px;
+    height: 5px;
+    margin: 7px auto 0;
+    border-radius: 3px;
+    background: var(--label-tertiary);
+    touch-action: none;
+  }
+  .sheet-bar {
+    position: relative;
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 16px 8px;
+  }
+  .sheet-title {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    margin: 0;
+    font-size: 17px;
+    font-weight: 600;
+    letter-spacing: normal;
+    color: var(--label);
+    white-space: nowrap;
+  }
+  .sheet-action {
+    position: relative;
+    z-index: 1;
+    min-width: 46px;
+    min-height: 44px;
+    padding: 11px 2px;
+    display: inline-flex;
+    align-items: center;
+    font-size: 17px;
+    color: var(--blue);
+    border-radius: 10px;
+    transition: opacity 0.15s ease;
+  }
+  .sheet-action:active { opacity: 0.45; }
+  .sheet-action[disabled] { color: var(--label-tertiary); pointer-events: none; }
+  .sheet-cancel { justify-content: flex-start; }
+  .sheet-primary { justify-content: flex-end; font-weight: 600; }
+  .sheet-content {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    padding: 2px 16px 14px;
+  }
+  .code-area {
+    width: 100%;
+    height: clamp(190px, 32vh, 310px);
+    flex: none;
+    resize: none;
+    padding: 12px 14px;
+    border: 0;
+    border-radius: 12px;
+    background: var(--fill);
+    color: var(--label);
+    font-family: var(--mono);
+    /* 16px：避免 iOS 在聚焦输入框时自动放大页面 */
+    font-size: 16px;
+    line-height: 1.5;
+    outline: none;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+  .code-area::placeholder { color: var(--label-tertiary); }
+  .code-area:focus, .code-area:focus-visible { outline: none; }
+  .sheet-hint {
+    margin: 10px 4px 2px;
+    font-size: 13px;
+    line-height: 1.4;
+    color: var(--label-secondary);
+    text-align: center;
+  }
+  @media (min-width: 700px) {
+    .sheet-layer { align-items: center; padding: 32px; }
+    .sheet {
+      max-width: 560px;
+      max-height: min(640px, calc(100dvh - 96px));
+      border-radius: 22px;
+      margin-bottom: max(var(--safe-bottom), 24px);
+    }
+  }
+
+  /* ──────────────────────────  Toast  ────────────────────────── */
+  .toast {
+    position: fixed;
+    left: 50%;
+    bottom: calc(var(--safe-bottom) + 84px);
+    z-index: 300;
+    max-width: calc(100vw - 40px);
+    padding: 11px 18px;
+    border-radius: 22px;
+    white-space: nowrap;
+    background: var(--toast-bg);
+    color: #FFFFFF;
+    font-size: 14px;
+    line-height: 1.35;
+    text-align: center;
+    opacity: 0;
+    pointer-events: none;
+    transform: translate(-50%, 14px);
+    -webkit-backdrop-filter: blur(20px);
+    backdrop-filter: blur(20px);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
+    transition: opacity 0.22s ease, transform 0.34s var(--ease-out);
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  /* ──────────────────────────  Accessibility / motion  ────────────────────────── */
+  @media (prefers-reduced-motion: reduce) {
+    .viewer, .home, .chrome, .sheet, .sheet-scrim, .frame, .loading, .toast {
+      transition-duration: 0.01ms !important;
+      animation-duration: 0.01ms !important;
+    }
+    .spinner { animation-duration: 1.6s; }
+  }
+</style>
+</head>
+<body>
+
+  <!-- ─────────── 主界面：只做一件事 ─────────── -->
+  <main class="home" id="home">
+    <div class="home-inner">
+      <h1 class="home-title">HTML 查看器</h1>
+
+      <div class="home-card">
+        <div class="card-body">
+          <div class="open-wrap" id="openWrap">
+            <input class="file-input" id="fileInput" type="file" aria-label="打开 HTML 文件">
+            <span class="primary-button" id="openButton" aria-hidden="true">打开 HTML 文件</span>
+          </div>
+        </div>
+        <div class="card-divider"></div>
+        <button class="paste-row" id="pasteButton" type="button">粘贴 HTML 代码</button>
+      </div>
+
+      <p class="privacy">文件仅在本机打开，不会上传。</p>
+    </div>
+  </main>
+
+  <!-- ─────────── 全屏内容 ─────────── -->
+  <section class="viewer" id="viewer" aria-hidden="true" inert>
+    <div class="stage" id="stage">
+      <iframe class="frame" id="frame" title="本地 HTML 内容"
+              referrerpolicy="no-referrer"
+              allow="autoplay; fullscreen; encrypted-media; picture-in-picture; clipboard-write"
+              allowfullscreen
+              sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-downloads allow-pointer-lock"></iframe>
+      <div class="loading" id="loading" aria-hidden="true"><span class="spinner"></span></div>
+    </div>
+    <div class="chrome" id="chrome">
+      <button class="glass" id="backButton" type="button" aria-label="返回">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M14.5 5 7.5 12l7 7"/>
+        </svg>
+      </button>
+      <button class="glass" id="reloadButton" type="button" aria-label="刷新">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 4.4v5.3h-5.3"/>
+          <path d="M19.6 14.9a8 8 0 1 1-2.1-8.5L21 9.7"/>
+        </svg>
+      </button>
+    </div>
+  </section>
+
+  <!-- ─────────── 粘贴代码（底部 Sheet） ─────────── -->
+  <div class="sheet-layer" id="sheetLayer" hidden>
+    <div class="sheet-scrim" id="sheetScrim"></div>
+    <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" tabindex="-1">
+      <div class="sheet-grabber" id="sheetGrabber" aria-hidden="true"></div>
+      <div class="sheet-bar">
+        <button class="sheet-action sheet-cancel" id="sheetCancel" type="button">取消</button>
+        <h2 class="sheet-title" id="sheetTitle">粘贴 HTML 代码</h2>
+        <button class="sheet-action sheet-primary" id="sheetOpen" type="button" disabled>打开</button>
+      </div>
+      <div class="sheet-content">
+        <textarea class="code-area" id="codeArea" spellcheck="false" autocapitalize="off"
+                  autocorrect="off" autocomplete="off" placeholder="在此粘贴 HTML 代码…"></textarea>
+        <p class="sheet-hint">代码仅在本机运行，不会上传。</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  /* ───────────────────────────  元素与状态  ─────────────────────────── */
+  const home = document.getElementById('home');
+  const viewer = document.getElementById('viewer');
+  const stage = document.getElementById('stage');
+  const frame = document.getElementById('frame');
+  const chrome = document.getElementById('chrome');
+  const backButton = document.getElementById('backButton');
+  const reloadButton = document.getElementById('reloadButton');
+  const openWrap = document.getElementById('openWrap');
+  const pasteButton = document.getElementById('pasteButton');
+  const fileInput = document.getElementById('fileInput');
+  const sheetLayer = document.getElementById('sheetLayer');
+  const sheet = document.getElementById('sheet');
+  const sheetScrim = document.getElementById('sheetScrim');
+  const sheetGrabber = document.getElementById('sheetGrabber');
+  const sheetCancel = document.getElementById('sheetCancel');
+  const sheetOpen = document.getElementById('sheetOpen');
+  const codeArea = document.getElementById('codeArea');
+  const toastEl = document.getElementById('toast');
+
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const isHttp = location.protocol === 'http:' || location.protocol === 'https:';
+  const MAX_BYTES = 64 * 1024 * 1024;
+
+  let sourceHtml = '';        // 当前查看器中的源码
+  let blobUrl = '';           // 当前 iframe 的 blob URL
+  let viewerOpen = false;
+  let frameReady = false;
+  let loadToken = 0;
+  let closeTimer = 0;
+  let toastTimer = 0;
+  let sheetIsOpen = false;
+  let sheetHideTimer = 0;
+
+  /* ───────────────────────────  小工具  ─────────────────────────── */
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  function showToast(message) {
+    clearTimeout(toastTimer);
+    toastEl.textContent = message;
+    toastEl.classList.add('show');
+    toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200);
+  }
+
+  function decodeHtml(buffer) {
+    let text = new TextDecoder('utf-8', { fatal: false }).decode(buffer);
+    // UTF-8 解出大量替换字符时，回退 GB18030（兼容部分中文旧网页）
+    const bad = (text.match(/\uFFFD/g) || []).length;
+    if (bad > 0 && bad / Math.max(text.length, 1) > 0.002) {
+      try {
+        const gb = new TextDecoder('gb18030', { fatal: false }).decode(buffer);
+        if ((gb.match(/\uFFFD/g) || []).length < bad) text = gb;
+      } catch (_) { /* 保持 UTF-8 结果 */ }
+    }
+    return text.replace(/^\uFEFF/, '');
+  }
+
+  function readAsBuffer(file) {
+    if (file.arrayBuffer) return file.arrayBuffer();
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(reader.error || new Error('read error'));
+      reader.readAsArrayBuffer(file);
+    });
+  }
+
+  /* ───────────────────────────  内容加载  ─────────────────────────── */
+  function makeBlobUrl(html) {
+    return URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }));
+  }
+
+  function setFrameSource() {
+    const token = ++loadToken;
+    frameReady = false;
+    frame.classList.remove('ready');
+    stage.classList.remove('ready');
+    const oldUrl = blobUrl;
+    blobUrl = makeBlobUrl(sourceHtml);
+    frame.src = blobUrl;
+    if (oldUrl) setTimeout(() => URL.revokeObjectURL(oldUrl), 1500);
+    // 兜底：即使 load 事件异常，也不让加载指示器永远转下去
+    setTimeout(() => {
+      if (token !== loadToken) return;
+      stage.classList.add('ready');
+      frame.classList.add('ready');
+    }, 12000);
+  }
+
+  frame.addEventListener('load', () => {
+    if (!viewerOpen) return;
+    if (!frame.src || frame.src.indexOf('blob:') !== 0) return;
+    if (frameReady) return;
+    frameReady = true;
+    stage.classList.add('ready');
+    frame.classList.add('ready');
+  });
+
+  frame.addEventListener('error', () => {
+    stage.classList.add('ready');
+    frame.classList.remove('ready');
+    showToast('内容加载失败，请重试');
+  });
+
+  /* ───────────────────────────  打开 / 关闭查看器  ─────────────────────────── */
+  function openViewer(html, name) {
+    if (viewerOpen || !html) return;
+    clearTimeout(closeTimer);
+    sourceHtml = html;
+    viewerOpen = true;
+    document.body.classList.add('viewer-open');
+
+    home.setAttribute('inert', '');
+    home.setAttribute('aria-hidden', 'true');
+    viewer.removeAttribute('inert');
+    viewer.setAttribute('aria-hidden', 'false');
+
+    // 先隐藏上一次的状态，再触发过渡
+    viewer.classList.remove('open');
+    void viewer.offsetWidth;
+    setFrameSource();
+
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        if (!viewerOpen) return;
+        viewer.classList.add('open');
+      });
+    });
+
+    if (name) frame.setAttribute('title', name + ' · HTML 内容');
+    try {
+      history.pushState({ htmlViewer: true }, '');
+    } catch (_) { /* file:// 下可能不允许，忽略 */ }
+  }
+
+  function closeViewer() {
+    if (!viewerOpen) return;
+    viewerOpen = false;
+    viewer.classList.remove('open');
+    document.body.classList.remove('viewer-open');
+    home.removeAttribute('inert');
+    home.setAttribute('aria-hidden', 'false');
+
+    clearTimeout(closeTimer);
+    closeTimer = setTimeout(() => {
+      if (viewerOpen) return;
+      viewer.setAttribute('inert', '');
+      viewer.setAttribute('aria-hidden', 'true');
+      loadToken++;
+      frame.removeAttribute('src');      // 停止内容里的定时器 / 音频
+      frameReady = false;
+      frame.classList.remove('ready');
+      stage.classList.remove('ready');
+      if (blobUrl) {
+        URL.revokeObjectURL(blobUrl);
+        blobUrl = '';
+      }
+      sourceHtml = '';
+    }, reduceMotion ? 30 : 480);
+  }
+
+  function requestClose() {
+    if (!viewerOpen) return;
+    closeViewer();
+    try { history.back(); } catch (_) {}
+  }
+
+  window.addEventListener('popstate', () => {
+    if (viewerOpen) closeViewer();
+  });
+
+  /* ───────────────────────────  刷新  ─────────────────────────── */
+  function reloadContent() {
+    if (!viewerOpen || !sourceHtml) return;
+    reloadButton.classList.remove('spinning');
+    void reloadButton.offsetWidth;
+    reloadButton.classList.add('spinning');
+    setTimeout(() => reloadButton.classList.remove('spinning'), 600);
+    setFrameSource();
+  }
+
+  /* ───────────────────────────  文件读取  ─────────────────────────── */
+  async function handleFile(file) {
+    if (!file) return;
+    const name = (file.name || '').toLowerCase();
+    const looksHtml = /\.(html?|xhtml)$/.test(name) ||
+      file.type === 'text/html' || file.type === 'application/xhtml+xml';
+    if (!looksHtml) { showToast('请选择 HTML 文件。'); return; }
+    if (file.size > MAX_BYTES) { showToast('文件过大（上限 64 MB）'); return; }
+    try {
+      const buffer = await readAsBuffer(file);
+      const html = decodeHtml(buffer);
+      if (!html.trim()) { showToast('此文件为空。'); return; }
+      openViewer(html, file.name);
+    } catch (_) {
+      showToast('无法读取此文件。');
+    }
+  }
+
+  // 按钮按压缩放反馈（真正的点击目标是最上层透明 file input）
+  openWrap.addEventListener('pointerdown', () => openWrap.classList.add('pressed'));
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach((type) => {
+    openWrap.addEventListener(type, () => openWrap.classList.remove('pressed'));
+  });
+  fileInput.addEventListener('click', () => {
+    setTimeout(() => openWrap.classList.remove('pressed'), 260);
+  });
+  fileInput.addEventListener('change', () => {
+    openWrap.classList.remove('pressed');
+    const file = fileInput.files && fileInput.files[0];
+    fileInput.value = '';
+    if (file) handleFile(file);
+  });
+
+  // 桌面端拖放（不影响移动端）
+  window.addEventListener('dragover', (e) => { e.preventDefault(); });
+  window.addEventListener('drop', (e) => {
+    if (viewerOpen) return;
+    e.preventDefault();
+    const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+    if (file) handleFile(file);
+  });
+
+  /* ───────────────────────────  粘贴 Sheet  ─────────────────────────── */
+  function updateSheetOpenState() {
+    sheetOpen.disabled = !codeArea.value.trim();
+  }
+  function openSheet() {
+    if (sheetIsOpen || viewerOpen) return;
+    sheetIsOpen = true;
+    clearTimeout(sheetHideTimer);
+    home.setAttribute('inert', '');
+    home.setAttribute('aria-hidden', 'true');
+    sheetLayer.hidden = false;
+    sheetLayer.classList.remove('open');
+    void sheetLayer.offsetWidth;
+    sheetLayer.classList.add('open');
+    if (!reduceMotion) {
+      setTimeout(() => {
+        if (!sheetIsOpen) return;
+        try { sheet.focus({ preventScroll: true }); } catch (_) {}
+      }, 420);
+    }
+  }
+  function closeSheet(options) {
+    if (!sheetIsOpen) return;
+    const restoreFocus = !options || options.restoreFocus !== false;
+    sheetIsOpen = false;
+    sheetLayer.classList.remove('open');
+    home.removeAttribute('inert');
+    home.setAttribute('aria-hidden', 'false');
+    codeArea.blur();
+    clearTimeout(sheetHideTimer);
+    sheetHideTimer = setTimeout(() => {
+      if (sheetIsOpen) return;
+      sheetLayer.hidden = true;
+    }, reduceMotion ? 30 : 500);
+    if (restoreFocus) {
+      try { pasteButton.focus({ preventScroll: true }); } catch (_) {}
+    }
+  }
+
+  // 软键盘出现时把底部 Sheet 抬到键盘上方（iOS 固定定位 + 键盘的老问题）
+  function syncKeyboardOffset() {
+    if (!sheetIsOpen) return;
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const hidden = Math.max(0, window.innerHeight - (vv.height + vv.offsetTop));
+    sheetLayer.style.paddingBottom = hidden > 40 ? hidden + 'px' : '';
+  }
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', syncKeyboardOffset);
+    window.visualViewport.addEventListener('scroll', syncKeyboardOffset);
+  }
+  // 支持直接粘贴 data:text/html;base64,...（快捷指令兜底路径会用到）
+  function normalizePastedHtml(raw) {
+    const text = raw.trim();
+    const match = /^data:text\/html(?:;charset=[^;,]+)?;base64,([\s\S]+)$/i.exec(text);
+    if (!match) return raw;
+    try {
+      const bin = atob(match[1].replace(/\s+/g, ''));
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return new TextDecoder('utf-8', { fatal: false }).decode(bytes);
+    } catch (_) {
+      return raw;
+    }
+  }
+
+  function openFromSheet() {
+    const html = normalizePastedHtml(codeArea.value);
+    if (!html.trim()) return;
+    codeArea.value = '';
+    updateSheetOpenState();
+    closeSheet({ restoreFocus: false });
+    openViewer(html, '');
+  }
+
+  pasteButton.addEventListener('click', openSheet);
+  sheetCancel.addEventListener('click', closeSheet);
+  sheetScrim.addEventListener('click', closeSheet);
+  sheetOpen.addEventListener('click', openFromSheet);
+  codeArea.addEventListener('input', updateSheetOpenState);
+
+  // Sheet 下拉关闭（仅拖动顶部拖柄）
+  let dragId = null;
+  let dragStartY = 0;
+  let dragDy = 0;
+  sheetGrabber.addEventListener('pointerdown', (e) => {
+    dragId = e.pointerId;
+    dragStartY = e.clientY;
+    dragDy = 0;
+    sheet.style.transition = 'none';
+    try { sheetGrabber.setPointerCapture(e.pointerId); } catch (_) {}
+  });
+  sheetGrabber.addEventListener('pointermove', (e) => {
+    if (dragId === null || e.pointerId !== dragId) return;
+    dragDy = Math.max(0, e.clientY - dragStartY);
+    sheet.style.transform = 'translateY(' + dragDy + 'px)';
+  });
+  function endSheetDrag(e) {
+    if (dragId === null || e.pointerId !== dragId) return;
+    dragId = null;
+    sheet.style.transition = '';
+    sheet.style.transform = '';
+    if (dragDy > 92) closeSheet();
+  }
+  sheetGrabber.addEventListener('pointerup', endSheetDrag);
+  sheetGrabber.addEventListener('pointercancel', endSheetDrag);
+
+  /* ───────────────────────────  顶部按钮  ─────────────────────────── */
+  backButton.addEventListener('click', requestClose);
+  reloadButton.addEventListener('click', reloadContent);
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      if (sheetIsOpen) { closeSheet(); return; }
+      if (viewerOpen) { requestClose(); return; }
+    }
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'o' && !viewerOpen && !sheetIsOpen) {
+      e.preventDefault();
+      fileInput.value = '';
+      fileInput.click();
+    }
+  });
+
+  /* ───────────────────────────  PWA（仅 HTTPS 部署时）  ─────────────────────────── */
+  // 本地/单文件打开时不会发起任何请求；只有放到线上才注入 PWA 资源。
+  function setupPwa() {
+    if (!isHttp) return;
+    try {
+      const manifest = document.createElement('link');
+      manifest.rel = 'manifest';
+      manifest.href = 'manifest.webmanifest';
+      document.head.appendChild(manifest);
+
+      const touchIcon = document.createElement('link');
+      touchIcon.rel = 'apple-touch-icon';
+      touchIcon.sizes = '180x180';
+      touchIcon.href = 'assets/icon-180.png';
+      document.head.appendChild(touchIcon);
+
+      const touchIconPre = document.createElement('link');
+      touchIconPre.rel = 'apple-touch-icon-precomposed';
+      touchIconPre.sizes = '180x180';
+      touchIconPre.href = 'assets/icon-180.png';
+      document.head.appendChild(touchIconPre);
+
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('sw.js').catch(() => {});
+        });
+        // 回到前台时顺手检查一次更新，主屏幕 App 也能拿到新版本
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState !== 'visible') return;
+          navigator.serviceWorker.getRegistration().then((reg) => {
+            if (reg) reg.update().catch(() => {});
+          }).catch(() => {});
+        });
+      }
+    } catch (_) {}
+  }
+  setupPwa();
+})();
+</script>
+</body>
+</html>
